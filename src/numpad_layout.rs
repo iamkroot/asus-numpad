@@ -102,6 +102,19 @@ impl NumpadLayout {
         self.keys.as_ref()
     }
 
+    /// Get all unique keys in the layout, including tall column keys.
+    pub fn all_keys(&self) -> Vec<EV_KEY> {
+        let mut keys: Vec<EV_KEY> = self.keys.iter().flatten().copied().collect();
+        if let Some(col4) = &self.col4_keys {
+            for &(key, _) in col4 {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+        keys
+    }
+
     pub fn needs_multikey(&self, key: EV_KEY) -> bool {
         key == EV_KEY::KEY_5
     }

@@ -30,11 +30,9 @@ impl DummyKeyboard {
             dev.enable(EventCode::EV_KEY(key))
                 .with_context(|| format!("Unable to enable key {:?}", key))?;
         }
-        for row in layout.keys().iter() {
-            for key in row {
-                dev.enable(EventCode::EV_KEY(*key))
-                    .with_context(|| format!("Unable to enable key {:?}", key))?;
-            }
+        for key in layout.all_keys() {
+            dev.enable(EventCode::EV_KEY(key))
+                .with_context(|| format!("Unable to enable key {:?}", key))?;
         }
         let udev = UInputDevice::create_from_device(&dev).map_err(|err| {
             let mut context = "Unable to create dummy UInput device".to_string();
