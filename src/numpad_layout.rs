@@ -74,6 +74,8 @@ type Grid = Vec<Vec<EV_KEY>>;
 pub(crate) struct NumpadLayout {
     /// The matrix of keys
     keys: Grid,
+    /// Keys in the tall 4th column (e.g. E1404FA backspace/%/=)
+    col4_keys: Option<Vec<(EV_KEY, i32)>>,
     numpad_bbox: BBox,
     numlock_bbox: BBox,
     calc_bbox: BBox,
@@ -91,6 +93,7 @@ pub(crate) enum SupportedLayout {
     GX701,
     GX531,
     G533,
+    E1404FA,
 }
 
 impl NumpadLayout {
@@ -119,10 +122,23 @@ impl NumpadLayout {
             return None;
         }
         let col = ((pos.x - bbox.minx) / self.key_width) as usize;
-        let row = ((pos.y - bbox.miny) / self.key_height) as usize;
-        // Safety: We have already checked that bbox contains the point
-        let key = unsafe { self.keys().get_unchecked(row).get_unchecked(col) };
-        Some(*key)
+        let ncols = self.keys[0].len();
+        if col < ncols - 1 || self.col4_keys.is_none() {
+            let row = ((pos.y - bbox.miny) / self.key_height) as usize;
+            let key = unsafe { self.keys().get_unchecked(row).get_unchecked(col) };
+            Some(*key)
+        } else {
+            let col4 = self.col4_keys.as_ref().unwrap();
+            let mut y = pos.y - bbox.miny;
+            for &(key, h) in col4 {
+                let key_h = bbox.yrange() * h / self.keys.len() as i32;
+                if y < key_h {
+                    return Some(key);
+                }
+                y -= key_h;
+            }
+            Some(col4.last().unwrap().0)
+        }
     }
 
     pub fn _in_margins(&self, pos: Point) -> bool {
@@ -142,6 +158,27 @@ impl NumpadLayout {
         let key_height = numpad_bbox.yrange() / keys.len() as i32;
         Self {
             keys,
+            col4_keys: None,
+            numpad_bbox,
+            numlock_bbox,
+            calc_bbox,
+            key_width,
+            key_height,
+        }
+    }
+
+    fn create_with_col4(
+        keys: Grid,
+        col4_keys: Vec<(EV_KEY, i32)>,
+        numpad_bbox: BBox,
+        numlock_bbox: BBox,
+        calc_bbox: BBox,
+    ) -> Self {
+        let key_width = numpad_bbox.xrange() / keys[0].len() as i32;
+        let key_height = numpad_bbox.yrange() / keys.len() as i32;
+        Self {
+            keys,
+            col4_keys: Some(col4_keys),
             numpad_bbox,
             numlock_bbox,
             calc_bbox,
@@ -317,6 +354,37 @@ impl NumpadLayout {
         )
     }
 
+    pub fn e1404fa(bbox: BBox) -> Self {
+        use EV_KEY::*;
+        Self::create_with_col4(
+            vec![
+                vec![KEY_KP7, KEY_KP8, KEY_KP9, KEY_KPSLASH],
+                vec![KEY_KP4, KEY_KP5, KEY_KP6, KEY_KPASTERISK],
+                vec![KEY_KP1, KEY_KP2, KEY_KP3, KEY_KPMINUS],
+                vec![KEY_KP0, KEY_KPDOT, KEY_KPENTER, KEY_KPPLUS],
+            ],
+            vec![(KEY_BACKSPACE, 2), (KEY_5, 1), (KEY_KPEQUAL, 1)],
+            bbox.apply_margins(Margins {
+                top: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+                right: 0.0,
+            }),
+            bbox.apply_margins(Margins {
+                top: 0.0,
+                bottom: 0.67,
+                left: 0.75,
+                right: 0.0,
+            }),
+            bbox.apply_margins(Margins {
+                top: 0.0,
+                bottom: 0.91,
+                left: 0.0,
+                right: 0.75,
+            }),
+        )
+    }
+
     pub(crate) fn from_supported_layout(layout: &SupportedLayout, bbox: BBox) -> Result<Self> {
         use SupportedLayout::*;
         let layout = match layout {
@@ -326,6 +394,7 @@ impl NumpadLayout {
             GX701 => Self::gx701(bbox),
             GX531 => Self::gx531(bbox),
             G533 => Self::g533(bbox),
+            E1404FA => Self::e1404fa(bbox),
         };
         Ok(layout)
     }

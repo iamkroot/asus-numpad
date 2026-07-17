@@ -9,6 +9,7 @@ use std::fmt::Display;
 use std::hint::unreachable_unchecked;
 use std::os::unix::io::AsRawFd;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use crate::config::{Config, CustomCommand};
 use crate::devices::{get_touchpad_bbox, open_input_evdev, read_proc_input};
@@ -85,6 +86,7 @@ struct TouchpadState {
     dragged_finger_lifted_at: TimeVal,
     brightness: Brightness,
     calc_open: bool,
+    last_touch_at: Instant,
 }
 
 impl TouchpadState {
@@ -115,6 +117,7 @@ impl Default for TouchpadState {
             },
             brightness: Default::default(),
             calc_open: false,
+            last_touch_at: Instant::now(),
         }
     }
 }
@@ -381,6 +384,8 @@ impl Numpad {
         // TODO: Double-taps when numpad is active should not be propagated.
         //       Need to grab/ungrab the device intelligently.
 
+        self.state.last_touch_at = Instant::now();
+
         // no need to trace timestamp events - too noisy
         if !matches!(ev.event_code, EventCode::EV_MSC(EV_MSC::MSC_TIMESTAMP)) {
             trace!("TP {:?} {}", ev.event_code, ev.value);
@@ -464,6 +469,8 @@ impl Numpad {
     fn process(&mut self) -> Result<()> {
         self.initialize_numlock()?;
 
+        const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+
         let tp_fd = libc::pollfd {
             fd: self.evdev.file().as_raw_fd(),
             events: libc::POLLIN,
@@ -481,8 +488,27 @@ impl Numpad {
         let mut fds = [tp_fd, kb_fd];
 
         loop {
-            match unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, -1) } {
-                0 => (), // timeout, TODO: disable numpad if idle (no touches) for 1 minute
+            let timeout_ms = if self.state.numlock {
+                let elapsed = self.state.last_touch_at.elapsed();
+                if elapsed >= IDLE_TIMEOUT {
+                    0
+                } else {
+                    (IDLE_TIMEOUT - elapsed).as_millis() as i64
+                }
+            } else {
+                -1
+            };
+
+            match unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout_ms as i32) } {
+                0 => {
+                    if self.state.numlock {
+                        debug!("Idle for 60s - disabling numpad");
+                        self.state.numlock = false;
+                        self.touchpad_i2c.set_brightness(Brightness::Zero)?;
+                        self.ungrab();
+                        self.dummy_kb.keypress(EV_KEY::KEY_NUMLOCK);
+                    }
+                }
                 1 | 2 => {
                     if fds[0].revents & libc::POLLIN != 0 {
                         // read until no more events
