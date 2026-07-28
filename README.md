@@ -27,9 +27,26 @@ This builds upon the work done in [asus-touchpad-numpad-driver](https://github.c
 * Install the Rust 2021 toolchain using [`Rustup`](https://rustup.rs)
 * `sudo -E cargo install --root /usr --git="https://github.com/iamkroot/asus-numpad"`
 
+**OR**
+
+### Using the Makefile
+
+A `Makefile` automates building/downloading and installing the driver, service and required kernel modules:
+
+```bash
+git clone https://github.com/iamkroot/asus-numpad
+cd asus-numpad
+make deps && sudo make install    # build from source
+# OR, without a Rust toolchain:
+sudo make install-release         # download latest release binary instead
+```
+
+You still need to create the config file, see [Configuration](#configuration).
+
 ## Run
 * `sudo modprobe i2c-dev` and `sudo modprobe uinput`
     * You can have them be loaded automatically at boot. Consult [ArchWiki](https://wiki.archlinux.org/title/Kernel_module#Automatic_module_loading_with_systemd) for details
+    * If you used `make install`, this is already handled for you.
 * Create the config file at `/etc/xdg/asus_numpad.toml` and add `layout = "LAYOUT"`, where `LAYOUT` is one of `UX433FA`, `M433IA`, `UX581`, `GX701`, `GX531` or `G533`. See [Configuration](#Configuration) for more options.
 
 * `sudo asus-numpad`
@@ -53,9 +70,9 @@ After a reboot, check that the permissions are correct:
 * Finally, `groups asus_numpad` should include `input`, `i2c` and `uinput`.
 
 ## Systemd Service
-To enable autoloading at boot, a systemd service has been provided.
-* If you have added the new user from previous section, add `User=asus_numpad` the end of `[Service]` section in `tools/asus-numpad.service`.
-* Run the following
+To enable autoloading at boot, a systemd service has been provided. If you used `make install`, this is already installed and enabled.
+* If you have added the new user from previous section, add `User=asus_numpad` the end of `[Service]` section in `tools/asus-numpad.service` (and re-run `sudo make install-service` or copy it manually).
+* To install it manually instead:
     ```bash
     # copy the systemd service to a known location
     sudo cp tools/asus-numpad.service /etc/systemd/system/
