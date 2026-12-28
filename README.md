@@ -103,7 +103,7 @@ The following features are planned and implemented for the app:
 * [x] Re-triggering Calc Key should _close_ the previously opened calc
 * [x] Run custom command on triggering Calc Key
 * [ ] Autodetect laptop model
-* [ ] Disable numpad if idle for more than a minute
+* [x] Disable numpad if idle for more than a minute
 
 ## Acknowledgements
 * This is a rewrite of [asus-touchpad-numpad-driver](https://github.com/mohamed-badaoui/asus-touchpad-numpad-driver)
